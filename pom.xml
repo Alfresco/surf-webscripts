@@ -20,12 +20,14 @@
       <tag>HEAD</tag>
    </scm>
 
-    <distributionManagement>
-        <repository>
-            <id>alfresco-public</id>
-            <url>https://artifacts.alfresco.com/nexus/content/repositories/releases</url>
-        </repository>
-    </distributionManagement>
+   <distributionManagement>
+      <repository>
+         <id>alfresco-releases</id>
+         <name>Alfresco Community Releases</name>
+         <!-- TODO: switch to maven.artifacts.hyland.dev once its DNS record exists -->
+         <url>https://maven.cloudsmith.io/hyland/alfresco-community-releases/</url>
+      </repository>
+   </distributionManagement>
 
    <modules>
       <!-- Surf Platform Services -->
@@ -129,6 +131,62 @@
       <maven.compiler.release>${java.version}</maven.compiler.release>
    </properties>
 
+   <!-- Override the Nexus repositories declared by the parent (alfresco-super-pom) -->
+   <repositories>
+      <repository>
+         <snapshots>
+            <enabled>false</enabled>
+         </snapshots>
+         <id>central</id>
+         <name>Central Repository</name>
+         <url>https://repo.maven.apache.org/maven2</url>
+         <layout>default</layout>
+      </repository>
+      <repository>
+         <releases>
+            <enabled>true</enabled>
+         </releases>
+         <snapshots>
+            <enabled>false</enabled>
+         </snapshots>
+         <id>alfresco-public</id>
+         <name>Alfresco Public Repository</name>
+         <url>https://artifacts.hyland.dev/public/alfresco-public/maven/</url>
+      </repository>
+      <!-- Snapshots are no longer published: disable the repository declared by the parent -->
+      <repository>
+         <releases>
+            <enabled>false</enabled>
+         </releases>
+         <snapshots>
+            <enabled>false</enabled>
+         </snapshots>
+         <id>alfresco-public-snapshots</id>
+         <name>Alfresco Public Snapshots (disabled)</name>
+         <url>https://artifacts.hyland.dev/public/alfresco-public/maven/</url>
+      </repository>
+   </repositories>
+
+   <pluginRepositories>
+      <pluginRepository>
+         <snapshots>
+            <enabled>false</enabled>
+         </snapshots>
+         <id>central</id>
+         <name>Central Repository</name>
+         <url>https://repo.maven.apache.org/maven2</url>
+         <layout>default</layout>
+      </pluginRepository>
+      <pluginRepository>
+         <snapshots>
+            <enabled>false</enabled>
+         </snapshots>
+         <id>alfresco-public</id>
+         <name>Alfresco Public Repository</name>
+         <url>https://artifacts.hyland.dev/public/alfresco-public/maven/</url>
+      </pluginRepository>
+   </pluginRepositories>
+
    <build>
       <plugins>
          <plugin>
@@ -146,5 +204,38 @@
         </plugin>
       </plugins>
    </build>
+
+   <profiles>
+      <!-- Enabled by the maven-release-slim CI action; attaches the sources and javadoc jars to the release -->
+      <profile>
+         <id>release</id>
+         <build>
+            <plugins>
+               <plugin>
+                  <artifactId>maven-source-plugin</artifactId>
+                  <executions>
+                     <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                           <goal>jar-no-fork</goal>
+                        </goals>
+                     </execution>
+                  </executions>
+               </plugin>
+               <plugin>
+                  <artifactId>maven-javadoc-plugin</artifactId>
+                  <executions>
+                     <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                           <goal>jar</goal>
+                        </goals>
+                     </execution>
+                  </executions>
+               </plugin>
+            </plugins>
+         </build>
+      </profile>
+   </profiles>
 
 </project>

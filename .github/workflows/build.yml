@@ -14,41 +14,41 @@ on:
         description: Enter the Commit Message
         required: true
 
-env:
-  SRCCLR_API_TOKEN: ${{ secrets.SRCCLR_API_TOKEN }}
-  MAVEN_USERNAME: ${{ secrets.NEXUS_USERNAME }}
-  MAVEN_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
-  BRANCH_NAME: ${{ github.ref_name }}
-  GIT_PASSWORD: ${{ secrets.BOT_GITHUB_TOKEN }}
-  GIT_EMAIL: ${{ secrets.BOT_GITHUB_EMAIL }}
-  GIT_USERNAME: ${{ secrets.BOT_GITHUB_USERNAME }}
+permissions:
+  contents: read
 
 jobs:
   Test:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       fail-fast: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       - name: "Set up Java"
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: adopt
+          distribution: temurin
           java-version: 17
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
 
       - name: "Setup maven"
         shell: bash
         run: |
           [ -d ${HOME}/.m2/ ] || mkdir -p ${HOME}/.m2/
-          cp -v _ci/settings.xml ${HOME}/.m2/ || cp -v .travis.settings.xml ${HOME}/.m2/settings.xml
+          cp -v .ci.settings.xml ${HOME}/.m2/settings.xml
+
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
 
       - name: "Cache the Maven packages to speed up build"
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.m2
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
@@ -63,25 +63,38 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ ( !contains(github.event.head_commit.message, '[no-release]')  ) && ( github.ref_name == 'master' || startsWith(github.ref_name, 'support/')) && github.event.repository.fork==false }}
     needs: Test
+    permissions:
+      id-token: write
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - name: Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_ENGINEERING_CONTRIB_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_ENGINEERING_CONTRIB_PRIVATE_KEY }}
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          token: ${{ secrets.BOT_GITHUB_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: "Set up Java"
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: adopt
+          distribution: temurin
           java-version: 17
-          server-username: MAVEN_USERNAME
-          server-password: MAVEN_PASSWORD
 
       - name: "Setup maven"
         shell: bash
         run: |
           [ -d ${HOME}/.m2/ ] || mkdir -p ${HOME}/.m2/
-          cp -v _ci/settings.xml ${HOME}/.m2/ || cp -v .travis.settings.xml ${HOME}/.m2/settings.xml
+          cp -v .ci.settings.xml ${HOME}/.m2/settings.xml
+
+      - uses: Alfresco/alfresco-build-tools/.github/actions/cloudsmith-auth@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        with:
+          oidc-namespace: ${{ vars.CLOUDSMITH_NAMESPACE }}
 
       - name: "Cache the Maven packages to speed up build"
         uses: actions/cache@v4
@@ -90,9 +103,15 @@ jobs:
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
           restore-keys: ${{ runner.os }}-m2
 
-      - name: Get branch name
-        uses: Alfresco/alfresco-build-tools/.github/actions/get-branch-name@v8.6.1
-
-      - name: "Push to Nexus"
+      - name: "Compute release versions"
+        id: versions
         run: |
-          bash _ci/release.sh
+          current=$(mvn -B -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)
+          bash _ci/compute-release-versions.sh "$current" | tee -a "$GITHUB_OUTPUT"
+
+      - name: "Release"
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          release-version: ${{ steps.versions.outputs.release }}
+          development-version: ${{ steps.versions.outputs.development }}
