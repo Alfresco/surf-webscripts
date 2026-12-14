@@ -105,13 +105,11 @@ jobs:
 
       - name: "Compute release versions"
         id: versions
-        run: |
-          current=$(mvn -B -ntp -q help:evaluate -Dexpression=project.version -DforceStdout)
-          bash _ci/compute-release-versions.sh "$current" | tee -a "$GITHUB_OUTPUT"
+        uses: Alfresco/alfresco-build-tools/.github/actions/maven-compute-release-versions@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
 
       - name: "Release"
         uses: Alfresco/alfresco-build-tools/.github/actions/maven-release-slim@44e7455032c2f1c0cc471bb0f132b3fdd074bbbd # v19.23.0
         with:
           token: ${{ steps.app-token.outputs.token }}
-          release-version: ${{ steps.versions.outputs.release }}
-          development-version: ${{ steps.versions.outputs.development }}
+          release-version: ${{ steps.versions.outputs.release-version }}
+          development-version: ${{ steps.versions.outputs.next-development-version }}
